@@ -5,6 +5,8 @@ import '../utils/type_utils.dart';
 import '../utils/dark_mode.dart';
 import 'pokemon_detail_screen.dart';
 
+enum SortOption { defaultSort, randomized, aToZ, zToA }
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -51,6 +53,8 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Pokemon> _filteredPokemons = [];
   bool _loading = true;
   String? _error;
+  SortOption _sortOption = SortOption.defaultSort;
+
 
   @override
   void initState() {
@@ -78,8 +82,34 @@ class _HomeScreenState extends State<HomeScreen> {
           return nameMatch || typeMatch;
         }).toList();
       }
+      _applySorting();
     });
   }
+
+  void _applySorting() {
+    switch (_sortOption) {
+      case SortOption.defaultSort:
+        _filteredPokemons.sort((a, b) => _pokemonNames.indexOf(a.name.toLowerCase()).compareTo(_pokemonNames.indexOf(b.name.toLowerCase())));
+        break;
+      case SortOption.randomized:
+        _filteredPokemons.shuffle();
+        break;
+      case SortOption.aToZ:
+        _filteredPokemons.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        break;
+      case SortOption.zToA:
+        _filteredPokemons.sort((a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()));
+        break;
+    }
+  }
+
+  void _setSortOption(SortOption option) {
+    setState(() {
+      _sortOption = option;
+      _applySorting();
+    });
+  }
+
 
   Future<void> _loadPokemons() async {
     setState(() {
@@ -92,6 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _allPokemons = list;
         _filteredPokemons = List.from(_allPokemons);
+        _applySorting();
         _loading = false;
       });
     } catch (e) {
@@ -106,8 +137,36 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pokémon'),
+        title: const Text('Pokémon App Wiki'),
         actions: [
+          // Sort dropdown
+          PopupMenuButton<SortOption>(
+            onSelected: _setSortOption,
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<SortOption>>[
+              const PopupMenuItem<SortOption>(
+                value: SortOption.defaultSort,
+                child: Text('Default'),
+              ),
+              const PopupMenuItem<SortOption>(
+                value: SortOption.randomized,
+                child: Text('Randomized'),
+              ),
+              const PopupMenuItem<SortOption>(
+                value: SortOption.aToZ,
+                child: Text('A-Z'),
+              ),
+              const PopupMenuItem<SortOption>(
+                value: SortOption.zToA,
+                child: Text('Z-A'),
+              ),
+            ],
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Center(
+                child: Icon(Icons.sort),
+              ),
+            ),
+          ),
           // Dark mode toggle
           ValueListenableBuilder(
             valueListenable: DarkModeController.instance.mode,
@@ -156,6 +215,41 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildListView() {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isTablet = screenWidth > 600;
+    final isDesktop = screenWidth > 1200;
+    
+    // Determine grid layout based on screen size
+    int crossAxisCount;
+    if (isDesktop) {
+      crossAxisCount = 4;
+    } else if (isTablet) {
+      crossAxisCount = 2;
+    } else {
+      crossAxisCount = 1;
+    }
+
+    final widget = crossAxisCount == 1
+        ? _buildListViewList()
+        : GridView.builder(
+            padding: const EdgeInsets.all(8),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+              childAspectRatio: isDesktop ? 1.2 : 1.0,
+            ),
+            itemCount: _filteredPokemons.length,
+            itemBuilder: (context, index) {
+              final p = _filteredPokemons[index];
+              return _buildPokemonCard(p);
+            },
+          );
+
+    return RefreshIndicator(onRefresh: () => _loadPokemons(), child: widget);
+  }
+
+  Widget _buildListViewList() {
     final listView = ListView.builder(
       padding: const EdgeInsets.all(8),
       itemCount: _filteredPokemons.length,
@@ -201,7 +295,74 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
 
-    return RefreshIndicator(onRefresh: () => _loadPokemons(), child: listView);
+    return listView;
+  }
+
+  Widget _buildPokemonCard(Pokemon p) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isDesktop = screenWidth > 1200;
+
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => PokemonDetailScreen(pokemon: p)),
+        );
+      },
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: EdgeInsets.all(isDesktop ? 12 : 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (p.spriteUrl.isNotEmpty)
+                Hero(
+                  tag: 'pokemon-${p.name}',
+                  child: Image.network(
+                    p.spriteUrl,
+                    width: isDesktop ? 100 : 80,
+                    height: isDesktop ? 100 : 80,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stack) => const Icon(Icons.broken_image),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                p.name.toUpperCase(),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: isDesktop ? 14 : 12,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
+                children: p.types
+                    .map((t) => Chip(
+                          backgroundColor: typeColor(t),
+                          padding: EdgeInsets.zero,
+                          label: Text(
+                            t.toUpperCase(),
+                            style: TextStyle(
+                              color: readableTextColor(typeColor(t)),
+                              fontWeight: FontWeight.w600,
+                              fontSize: isDesktop ? 10 : 9,
+                            ),
+                          ),
+                        ))
+                    .toList(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
