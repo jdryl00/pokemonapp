@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'screens/home_screen.dart';
+import 'screens/landing_page.dart';
 import 'utils/dark_mode.dart';
 
 void main() {
@@ -71,7 +71,7 @@ class _MyAppState extends State<MyApp> {
             ),
             colorScheme: ColorScheme.fromSeed(seedColor: Colors.grey.shade900, brightness: Brightness.dark),
           ),
-          home: const HomeScreen(),
+          home: const LandingPage(),
         );
       },
     );
